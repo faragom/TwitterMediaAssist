@@ -21,9 +21,16 @@
 
     XMLHttpRequest.prototype.send = function (...args) {
         this.addEventListener('load', function () {
-            if (this.responseType !== '' && this.responseType !== 'text') return;
             try {
-                const responseText = this.responseText;
+                //X's newer client may request JSON directly (responseType 'json')
+                let responseText;
+                if (this.responseType === '' || this.responseType === 'text') {
+                    responseText = this.responseText;
+                } else if (this.responseType === 'json' && this.response) {
+                    responseText = JSON.stringify(this.response);
+                } else {
+                    return;
+                }
                 tryInterceptRawResponse(this._url, responseText);
             } catch (e) {
                 console.warn('[inject.js] XHR parse error', e);
@@ -33,8 +40,16 @@
     };
 
     //intercepting Fetch API requests
+    //X moved its API from x.com/i/api/graphql/... to api.x.com/graphql/...
+    //(Dec 2026), so match the /graphql/ segment on any host. fetch() may also be
+    //called with a Request or URL object instead of a string.
+    function isMediaApiUrl(url) {
+        const u = typeof url === 'string' ? url : (url && url.url) || String(url || '');
+        return u.includes('/graphql/') || u.includes('/TweetDetail');
+    }
+
     async function tryInterceptResponse(url, response) {
-        if (!url.includes('/i/api/graphql/')) return;
+        if (!isMediaApiUrl(url)) return;
 
         try {
             const text = await response.text();
@@ -47,7 +62,7 @@
 
     //for XHR requests (such as /i/api/1.1/jot/client_event.json )
     function tryInterceptRawResponse(url, text) {
-        if (!url.includes('/i/api/graphql/') && !url.includes('/TweetDetail')) return;
+        if (!isMediaApiUrl(url)) return;
 
         //everything else is essentially the same as before
         try {

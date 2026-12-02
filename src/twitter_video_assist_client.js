@@ -86,6 +86,17 @@ function injectReactModalDownloadButton(modal) {
         return
     }
 
+    const modalGroups = modal.find('div[role="group"]')
+    if (isEngagementLayout(modalGroups)) {
+        const group = $(modalGroups[modalGroups.length - 1])
+        const download = buildEngagementDownloadButton(group, 'tva-modal-download-icon')
+        if (download) {
+            download.click(modalCalss, downloadMediaObject)
+            group.append(download)
+        }
+        return
+    }
+
     var icon = modal.find('div[role="group"] div:nth-child(4)')
 
     icon.after(icon.clone())
@@ -100,9 +111,52 @@ function injectReactModalDownloadButton(modal) {
     icon.attr('class', icon.prev().attr('class'))
 }
 
+//True when the action bar uses X's Dec 2026 markup (utility classes and
+//button[data-engagement-action] instead of css-*/r-* classes and data-testid).
+function isEngagementLayout(iconsGroups) {
+    return $(iconsGroups).find('button[data-engagement-action], [data-engagement-action] > button').length > 0
+}
+
+//Builds a standalone download item for the new action bar. It clones ONE of
+//X's own buttons (share, the closest match visually) for its look, strips
+//everything that ties it to X's behaviour (ids, menu/tooltip hooks, counts) and
+//swaps the icon. The clone carries no React handlers, so only ours run.
+function buildEngagementDownloadButton(group, markerClass) {
+    let template = group.find('button[data-engagement-action="share"]').first()
+    if (!template.length) {
+        template = group.find('button.x-engagement-button').last()
+    }
+    if (!template.length) {
+        return null
+    }
+
+    const button = template.clone()
+    for (const attr of ['id', 'data-engagement-action', 'aria-haspopup', 'aria-expanded',
+        'aria-pressed', 'data-slot', 'data-base-ui-tooltip-trigger', 'disabled', 'aria-disabled']) {
+        button.removeAttr(attr)
+    }
+    button.attr({ type: 'button', 'aria-label': 'Media Download', title: 'Media Download' })
+
+    const svg = button.find('svg').first()
+    svg.siblings().remove() //drop any count label
+    svg.html(downloadIcon)
+
+    const wrapper = $('<div class="flex shrink-0 items-center"></div>')
+    wrapper.addClass(markerClass)
+    wrapper.append(button)
+    return wrapper
+}
+
 function removeStatIcon(content) {
     const tweet = $(content).closest('article')
     const iconsGroups = tweet.find('div[role="group"]')
+
+    //New layout: hide (not remove) the view-count item, so React's own DOM
+    //bookkeeping for the action bar stays intact.
+    iconsGroups.find('use[href="#icon-bar-chart"]').each(function () {
+        $(this).closest('div[role="group"] > div').css('display', 'none')
+    })
+
     const dateStatLabel = tweet.find('div.css-1dbjc4n.r-1d09ksm.r-1471scf.r-18u37iz.r-1wbh5a2')
 
     for (const groupElement of iconsGroups) {
@@ -131,6 +185,20 @@ function injectReactDownloadButton(target) {
     }
 
     const iconsGroups = tweet.find('div[role="group"]')
+
+    //X redesign (Dec 2026): the action bar is built from
+    //button[data-engagement-action] and its last item now wraps bookmark AND
+    //share together, so cloning it produced two broken download icons.
+    if (isEngagementLayout(iconsGroups)) {
+        const group = $(iconsGroups[iconsGroups.length - 1])
+        const download = buildEngagementDownloadButton(group, 'tva-download-icon')
+        if (download) {
+            download.click('article', downloadMediaObject)
+            group.append(download)
+        }
+        return
+    }
+
     const lastIcon = $(iconsGroups[iconsGroups.length - 1]).children('div:last-child')
     const download = lastIcon.clone()
     lastIcon.addClass('r-13awgt0 r-18u37iz r-1h0z5md')
@@ -342,6 +410,15 @@ function extractMainTweetId(articleElem) {
         const match = link.href.match(/status\/(\d+)/);
         if (match) return match[1];
       }
+    }
+
+    //X redesign (Dec 2026): the timestamp is plain text, no <time> element, so
+    //the loop above finds nothing and the click silently did nothing. Use the
+    //first plain permalink (/user/status/id, not /photo/1, /analytics...). The
+    //tweet's own header link comes before any quoted tweet in document order.
+    for (const link of links) {
+      const match = new URL(link.href, location.origin).pathname.match(/^\/[^/]+\/status\/(\d+)\/?$/);
+      if (match) return match[1];
     }
     return null;
   }
