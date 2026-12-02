@@ -12,8 +12,9 @@ Personal fork of the Firefox extension **Twitter Media Assist** (adds a download
 button to videos/images/GIFs on twitter.com / x.com).
 
 - Fork repo: **https://github.com/faragom/TwitterMediaAssist** (git remote `origin`).
-  The account was previously `faragouji` and was renamed to `faragom`; old
-  `faragouji/...` URLs redirect, so references to either name mean this repo.
+  `faragom` owns it. `faragouji` is a **separate** GitHub account (not a rename) that
+  only has collaborator push access; git on the user's PC is configured to push as
+  `faragom`, and `gh` commands should be scoped with `GH_TOKEN=$(gh auth token -u faragom)`.
 - Upstream (git remote `upstream`): https://github.com/Flkalas/TwitterMediaAssist (MIT).
 - Extension source is in [`src/`](src/); `src/manifest.json` (MV2) is the manifest root.
 - Current version: **3.3.5** (git tag `v3.3.5`, published as a GitHub release with
@@ -88,9 +89,26 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   rotating query id); the GraphQL path (`extractGraphQlMedia()`) is the secondary
   fallback for login-gated tweets.
 - **#8** `release.ps1` + release-flow docs.
+- **#10** Fix for X's Dec 2026 web redesign (utility CSS classes, no `data-testid`,
+  no `<time>` element, API moved to `api.x.com/graphql/`). Three breakages: (a) the
+  button was built by cloning the action bar's last item, which now wraps bookmark
+  **and** share, giving two broken download icons; now `buildEngagementDownloadButton()`
+  clones a single button (share) and appends its own item. (b) `extractMainTweetId()`
+  required a status link containing `<time>`, so the click found no tweet id and did
+  nothing; now it falls back to the first plain `/user/status/id` permalink. (c)
+  `inject.js` only matched `/i/api/graphql/`; now `/graphql/` on any host, plus XHR
+  `responseType: 'json'`. View-count hiding now targets `use[href="#icon-bar-chart"]`
+  and hides instead of removing. The old-layout code paths are kept as fallbacks.
 
 ## Fragile parts / gotchas
 
+- **X markup selectors** (as of Dec 2026): action bar = `article div[role="group"]`,
+  items carry `data-engagement-action` (reply/retweet/like/generic/bookmark/share),
+  buttons have class `x-engagement-button`, icons are `<svg><use href="#icon-…">`.
+  The tweet id comes from the header permalink, since there's no `<time>`. X rewrites
+  this markup every so often, and when it does the button breaks first.
+  Logged-out pages are server-rendered, so interception sees nothing there and only
+  the syndication fallback works.
 - **Do not change the extension id** `twitter-media-assist-fork@faragouji`. Changing
   it breaks AMO signing continuity and makes installed copies a different add-on.
 - `extractGraphQlMedia()` / `archiveTweetDetailJson()` use a **hardcoded GraphQL query
