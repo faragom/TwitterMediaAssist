@@ -11,7 +11,7 @@
     (`gh`) to be installed and authenticated (`gh auth status`).
 
 .PARAMETER Repo
-    Target repository. Defaults to faragouji/TwitterMediaAssist.
+    Target repository. Defaults to faragom/TwitterMediaAssist.
 
 .PARAMETER Target
     Commit-ish the tag is created from. Defaults to master.
@@ -30,7 +30,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$Repo = "faragouji/TwitterMediaAssist",
+    [string]$Repo = "faragom/TwitterMediaAssist",
     [string]$Target = "master",
     [string]$NotesFile
 )
@@ -49,8 +49,15 @@ $tag = "v$version"
 Write-Host "Preparing release $tag for $Repo..." -ForegroundColor Cyan
 
 # Refuse to overwrite an existing release/tag.
-gh release view $tag --repo $Repo *> $null
-if ($LASTEXITCODE -eq 0) {
+# Windows PowerShell 5.1 turns a native command's stderr into an error record,
+# which "Stop" makes fatal, so the normal "release not found" answer killed the
+# script. Relax the preference around gh calls and rely on $LASTEXITCODE.
+$prevPref = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+gh release view $tag --repo $Repo 2>&1 | Out-Null
+$releaseExists = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = $prevPref
+if ($releaseExists) {
     Write-Error "Release $tag already exists on $Repo. Bump the version in src/manifest.json (and re-sign) first."
     exit 1
 }
@@ -92,6 +99,7 @@ See the README for the full list of changes in this fork.
 }
 
 try {
+    $ErrorActionPreference = "Continue"   # see the note above the release check
     gh release create $tag `
         --repo $Repo `
         --target $Target `
@@ -100,9 +108,11 @@ try {
         --notes-file $NotesFile `
         "$assetPath#Twitter Media Assist $version (signed .xpi)"
 
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "gh release create failed (exit $LASTEXITCODE)."
-        exit $LASTEXITCODE
+    $createExit = $LASTEXITCODE
+    $ErrorActionPreference = $prevPref
+    if ($createExit -ne 0) {
+        Write-Error "gh release create failed (exit $createExit)."
+        exit $createExit
     }
 }
 finally {
