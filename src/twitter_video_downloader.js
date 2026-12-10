@@ -163,6 +163,42 @@ function syndicationToken(id) {
 //when a tweet's media was never intercepted (common in the timeline for tweets
 //present before the interceptor was active). Unlike the internal GraphQL path,
 //this does not depend on a hardcoded query id that Twitter periodically rotates.
+//Media of a "unified card" (video/image + website or app). X ships the card as
+//a JSON *string* in binding_values.unified_card.string_value whose
+//media_entities have the same shape as normal tweet media (type, media_url_https,
+//video_info.variants). Accepts the syndication shape (binding_values is an
+//object) and the GraphQL one (card.legacy.binding_values is a key/value list).
+//Returns the media in the card's display order, or [] if there are none.
+function unifiedCardMedia(card) {
+    let bindings = card?.binding_values || card?.legacy?.binding_values
+    if (Array.isArray(bindings)) {
+        bindings = Object.fromEntries(bindings.map(b => [b.key, b.value]))
+    }
+    const raw = bindings?.unified_card?.string_value
+    if (!raw) {
+        return []
+    }
+
+    let unified
+    try {
+        unified = JSON.parse(raw)
+    } catch (e) {
+        return []
+    }
+    const entities = unified.media_entities || {}
+
+    const ids = []
+    for (const name of unified.components || []) {
+        const data = unified.component_objects?.[name]?.data || {}
+        if (data.id) ids.push(data.id)
+        for (const item of data.media_list || []) {
+            if (item?.id) ids.push(item.id)
+        }
+    }
+    const ordered = [...new Set(ids)].filter(id => entities[id])
+    return (ordered.length ? ordered : Object.keys(entities)).map(id => entities[id])
+}
+
 async function extractSyndicationMedia(id) {
     const token = syndicationToken(id)
     const url = `https://cdn.syndication.twimg.com/tweet-result?id=${id}&lang=en&token=${token}`
@@ -174,7 +210,9 @@ async function extractSyndicationMedia(id) {
 
     const data = await response.json()
     const screenName = data?.user?.screen_name || 'unknown'
-    const mediaArr = data?.mediaDetails || []
+    //Media attached through a card (e.g. "video + website" posts) is not in
+    //mediaDetails, so the click found nothing: read it from the card instead.
+    const mediaArr = data?.mediaDetails?.length ? data.mediaDetails : unifiedCardMedia(data?.card)
 
     return mediaArr.map((media, index) => {
         const readableFilename = mediaArr.length === 1

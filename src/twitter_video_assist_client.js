@@ -90,6 +90,10 @@ function outerArticle(el) {
 }
 
 function injectAdditionalDownloadButtons(insertedElement) {
+    //Text and comment nodes have no outerHTML (hasMedia() threw on them).
+    if (insertedElement.nodeType !== Node.ELEMENT_NODE) {
+        return
+    }
     //addBack: the inserted node may itself be the tweet. Without it, a tweet
     //containing a quoted tweet only had the nested (quoted) article analysed,
     //so its own button waited for the delayed sweep.

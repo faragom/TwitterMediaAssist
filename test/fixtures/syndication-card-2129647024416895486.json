@@ -1,0 +1,17 @@
+{
+ "__typename": "Tweet",
+ "id_str": "2129647024416895486",
+ "user": {
+  "screen_name": "FramiaPro"
+ },
+ "mediaDetails": [],
+ "card": {
+  "name": "unified_card",
+  "binding_values": {
+   "unified_card": {
+    "string_value": "{\"type\":\"video_website\",\"component_objects\":{\"details_1\":{\"type\":\"details\",\"data\":{\"title\":{\"content\":\"Usar plantilla | Framia by Converge AI\",\"is_rtl\":false},\"subtitle\":{\"content\":\"converge.ai\",\"is_rtl\":false},\"destination\":\"browser_with_docked_media_1\"}},\"media_1\":{\"type\":\"media\",\"data\":{\"id\":\"13_2129606473953267713\",\"destination\":\"browser_with_docked_media_1\"}}},\"destination_objects\":{\"browser_with_docked_media_1\":{\"type\":\"browser_with_docked_media\",\"data\":{\"url_data\":{\"url\":\"https://framia.converge.ai/s/template_giant_pet_taxi_x\",\"vanity\":\"converge.ai\"},\"media_id\":\"13_2129606473953267713\"}}},\"components\":[\"media_1\",\"details_1\"],\"media_entities\":{\"13_2129606473953267713\":{\"id\":2129606473953267713,\"id_str\":\"2129606473953267713\",\"indices\":[0,0],\"media_url\":\"\",\"media_url_https\":\"https://pbs.twimg.com/amplify_video_thumb/2129606473953267713/img/-8p7qK14OKLhZUZ1.jpg\",\"url\":\"\",\"display_url\":\"\",\"expanded_url\":\"\",\"type\":\"video\",\"original_info\":{\"width\":1080,\"height\":1920},\"sizes\":{\"medium\":{\"w\":675,\"h\":1200,\"resize\":\"fit\"},\"large\":{\"w\":1080,\"h\":1920,\"resize\":\"fit\"},\"thumb\":{\"w\":150,\"h\":150,\"resize\":\"crop\"},\"small\":{\"w\":383,\"h\":680,\"resize\":\"fit\"}},\"source_user_id\":1967537701567295489,\"source_user_id_str\":\"1967537701567295489\",\"video_info\":{\"aspect_ratio\":[9,16],\"duration_millis\":34233,\"variants\":[{\"content_type\":\"application/x-mpegURL\",\"url\":\"https://video.twimg.com/amplify_video/2129606473953267713/pl/dET8Br0L5Wr3wXx2.m3u8?tag=14&v=295\"},{\"bitrate\":950000,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/amplify_video/2129606473953267713/vid/avc1/480x852/rKpwqAoyEh6ipb9L.mp4?tag=14\"},{\"bitrate\":632000,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/amplify_video/2129606473953267713/vid/avc1/320x568/nvfMm9GtebogKQ3W.mp4?tag=14\"},{\"bitrate\":2176000,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/amplify_video/2129606473953267713/vid/avc1/720x1280/cm20zyFwkmY2cE8w.mp4?tag=14\"}]},\"media_key\":\"13_2129606473953267713\",\"ext\":{\"mediaColor\":{\"r\":{\"ok\":{\"palette\":[{\"rgb\":{\"red\":12,\"green\":7,\"blue\":5},\"percentage\":54.73},{\"rgb\":{\"red\":177,\"green\":95,\"blue\":40},\"percentage\":16.43},{\"rgb\":{\"red\":147,\"green\":103,\"blue\":80},\"percentage\":8.8},{\"rgb\":{\"red\":97,\"green\":54,\"blue\":27},\"percentage\":7.67},{\"rgb\":{\"red\":229,\"green\":208,\"blue\":199},\"percentage\":3.91}]}},\"ttl\":-1}}}},\"experiment_signals\":{\"website_cta_card_label\":\"sign_up\"}}",
+    "type": "STRING"
+   }
+  }
+ }
+}

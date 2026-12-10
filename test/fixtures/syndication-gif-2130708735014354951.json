@@ -1,0 +1,22 @@
+{
+ "__typename": "Tweet",
+ "id_str": "2130708735014354951",
+ "user": {
+  "screen_name": "KobiSorca"
+ },
+ "mediaDetails": [
+  {
+   "type": "animated_gif",
+   "media_url_https": "https://pbs.twimg.com/tweet_video_thumb/HZHMTTmXwAA1kGK.jpg",
+   "video_info": {
+    "variants": [
+     {
+      "bitrate": 0,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/tweet_video/HZHMTTmXwAA1kGK.mp4"
+     }
+    ]
+   }
+  }
+ ]
+}
