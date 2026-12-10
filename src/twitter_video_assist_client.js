@@ -9,13 +9,41 @@ const targetNode = document.body
 const config = { childList: true, subtree: true }
 
 const callback = function (mutationsList, observer) {
+    let changed = false
     for (const mutation of mutationsList) {
         if (mutation.type === 'childList') {
+            changed = true
             mutation.addedNodes.forEach(node => {
                 injectAdditionalDownloadButtons(node)
             })
         }
     }
+    if (changed) {
+        scheduleRescan()
+    }
+}
+
+//X's React often redraws a tweet's action bar after we injected (hydration on
+//page load, re-renders), dropping our foreign node. Only nodes *inside* the
+//bar are added then, never a new <article>, so the per-node path above did not
+//re-inject and the button flashed and disappeared. After the DOM settles, sweep
+//all tweets and restore any missing button. Once every button is present the
+//sweep changes nothing, so it does not feed itself. Throttled, not debounced:
+//X's DOM can keep changing (players, counters), which would starve a debounce.
+const MEDIA_HINT = 'img[src*="pbs.twimg.com/media"], img[src*="video_thumb"], video'
+let rescanTimer = null
+function scheduleRescan() {
+    if (rescanTimer) {
+        return
+    }
+    rescanTimer = setTimeout(() => {
+        rescanTimer = null
+        for (const article of document.querySelectorAll('article')) {
+            if (!article.querySelector('div[role="group"] .tva-download-icon') && article.querySelector(MEDIA_HINT)) {
+                analysisDom(article)
+            }
+        }
+    }, 150)
 }
 
 const observer = new MutationObserver(callback)

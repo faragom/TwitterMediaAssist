@@ -99,6 +99,14 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   `inject.js` only matched `/i/api/graphql/`; now `/graphql/` on any host, plus XHR
   `responseType: 'json'`. View-count hiding now targets `use[href="#icon-bar-chart"]`
   and hides instead of removing. The old-layout code paths are kept as fallbacks.
+- **#12** `release.ps1`: works on Windows PowerShell 5.1 (`gh` stderr no longer fatal
+  under `Stop`) and defaults to `faragom/TwitterMediaAssist`.
+- **#13** Fix: button flashed and disappeared on page load. X's React redraws the
+  action bar after we inject (hydration/re-render) and drops our node. Only nodes
+  *inside* the bar get added, never a new `<article>`, so nothing re-injected. Now the
+  MutationObserver also schedules a throttled sweep (`scheduleRescan()`, 150 ms) that
+  restores missing buttons on tweets with media. Added `test/` (jsdom DOM regression
+  tests: `cd test && npm install && npm test`).
 
 ## Fragile parts / gotchas
 
@@ -126,6 +134,9 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
 All from the repo root. Node + `npx web-ext` required; `gh` CLI authenticated for releases.
 
 ```powershell
+# DOM regression tests (jsdom; X's markup fixture). Run after any client change.
+cd test; npm install; npm test; cd ..
+
 # Build + lint (unsigned; loadable as a temporary add-on via about:debugging)
 npx --yes web-ext@latest lint  --source-dir src
 npx --yes web-ext@latest build --source-dir src --artifacts-dir dist --overwrite-dest
