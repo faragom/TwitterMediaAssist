@@ -117,6 +117,14 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   Logged in, X doesn't always nest the quote in an `<article>`, so the main fix is
   that **on a tweet's own page the URL's id wins** if the tweet links to it. A
   `console.warn` now names the tweet id whenever no media is found.
+- **#16** Fix: download did nothing for media inside a **card** (e.g. "video + website"
+  promoted posts). That media isn't in `mediaDetails` / `extended_entities`: X ships it
+  as a JSON **string** in `card…binding_values.unified_card.string_value`
+  (`media_entities`, same shape as tweet media). `unifiedCardMedia()` parses it, in both
+  the syndication and GraphQL shapes, and `extractSyndicationMedia()` falls back to it.
+  Interception can't see inside the string, so these tweets use the syndication
+  fallback. Also: the MutationObserver skips text nodes, which made `hasMedia()` throw.
+  Added `test/syndication.test.js` with real responses in `test/fixtures/`.
 
 ## Fragile parts / gotchas
 
@@ -137,6 +145,11 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   id and bearer**. Twitter rotates the query id, so this path can silently fail; it is
   only the *secondary* fallback. Interception + the syndication fallback are the
   reliable paths.
+- **Where media can live** in a tweet: `mediaDetails` (syndication) /
+  `legacy.extended_entities.media` (GraphQL), **or** a unified card's JSON string
+  (`unifiedCardMedia()`). When a tweet with visible media downloads nothing, fetch its
+  syndication JSON (`curl` with the `syndicationToken()`) and look at where the media
+  actually is before guessing.
 - `syndicationToken()` derives the syndication token from the tweet id with the same
   scheme Twitter's embeds use. If Twitter changes it, the primary fallback for
   not-intercepted tweets breaks (interception still works).

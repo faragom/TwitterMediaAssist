@@ -2,6 +2,6 @@
   "name": "twitter-media-assist-tests",
   "private": true,
   "description": "DOM regression tests for the content script (not shipped with the extension)",
-  "scripts": { "test": "node dom.test.js" },
+  "scripts": { "test": "node dom.test.js && node syndication.test.js" },
   "devDependencies": { "jsdom": "24.1.3" }
 }
