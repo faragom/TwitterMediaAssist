@@ -360,7 +360,12 @@ async function downloadMediaObject(event) {
         }
     }
 
-    medias.filter(Boolean).forEach(media => {
+    medias = medias.filter(Boolean);
+    if (!medias.length) {
+        //Makes a silent "nothing happened" diagnosable from the page console.
+        console.warn('[Twitter Media Assist] no media found for tweet', mainTweetId);
+    }
+    medias.forEach(media => {
         browser.runtime.sendMessage(media);
     });
 }
@@ -455,6 +460,16 @@ function extractMainTweetId(articleElem) {
     //tweet was never found.
     var ownLinks = allLinks.filter(link => link.closest('article') === domElem);
     var links = ownLinks.length ? ownLinks : allLinks;
+
+    //On a tweet's own page (/user/status/<id>) the URL names the focal tweet.
+    //If this tweet links to it, that is the answer whatever the markup: X does
+    //not always render a quoted tweet as a nested <article> (it differs when
+    //logged in), so the filter above alone did not stop the quoted tweet's id
+    //(listed first there) from being picked.
+    var pageMatch = location.pathname.match(/^\/[^/]+\/status\/(\d+)/);
+    if (pageMatch && allLinks.some(link => statusIdOf(link) === pageMatch[1])) {
+      return pageMatch[1];
+    }
     for (const link of links) {
       if (link.querySelector('time')) {
         const match = link.href.match(/status\/(\d+)/);
@@ -466,11 +481,18 @@ function extractMainTweetId(articleElem) {
     //the loop above finds nothing and the click silently did nothing. Use the
     //first plain permalink (/user/status/id, not /photo/1, /analytics...).
     for (const link of links) {
-      const match = new URL(link.href, location.origin).pathname.match(/^\/[^/]+\/status\/(\d+)\/?$/);
-      if (match) return match[1];
+      const id = statusIdOf(link);
+      if (id) return id;
     }
     return null;
   }
+
+//Tweet id of a plain permalink (/user/status/<id>), or null for anything else
+//(/photo/1, /analytics, other paths).
+function statusIdOf(link) {
+    const match = new URL(link.href, location.origin).pathname.match(/^\/[^/]+\/status\/(\d+)\/?$/);
+    return match ? match[1] : null;
+}
   
 function processRequest(request) {
     toggleReactProgressPopup(request)

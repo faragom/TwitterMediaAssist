@@ -44,8 +44,8 @@ const detailWithQuote = (id, quotedId) => `<article class="flex flex-col gap-1">
     group() + `</article>`
 
 // ---- Harness ----
-function load() {
-    const dom = new JSDOM('<!doctype html><body><div id="tl"></div></body>', { url: 'https://x.com/home', runScripts: 'outside-only' })
+function load(url = 'https://x.com/home') {
+    const dom = new JSDOM('<!doctype html><body><div id="tl"></div></body>', { url, runScripts: 'outside-only' })
     const w = dom.window
     const calls = []
     w.browser = {
@@ -119,6 +119,23 @@ async function main() {
     new w.MutationObserver(m => { mutations += m.length }).observe(w.document.body, { childList: true, subtree: true })
     await wait(800)
     check('settles (no injection loop)', mutations === 0, `${mutations} mutations in 800ms`)
+
+    // Logged-in tweet page: the quote is NOT a nested <article> (plain div) and
+    // its links come before the main tweet's permalink. The page URL names the
+    // focal tweet, so that id must win.
+    {
+        const page = load('https://x.com/KobiSorca/status/2130708735014354951?s=19')
+        const flatQuote = detailWithQuote('2130708735014354951', '2130671682516074767')
+            .replace('<article><a href="/senhorbrutal', '<div role="link"><a href="/senhorbrutal')
+            .replace('<p>quoted</p></article>', '<p>quoted</p></div>')
+        page.w.document.getElementById('tl').insertAdjacentHTML('beforeend', flatQuote)
+        await wait(50)
+        page.w.document.querySelector('.tva-download-icon button').click()
+        await wait(20)
+        const got = page.calls.filter(c => c[0] === 'synd').map(c => c[1])
+        check('tweet page, quote not nested: resolves the focal tweet from the URL',
+            JSON.stringify(got) === JSON.stringify(['2130708735014354951']), got.join(','))
+    }
 
     console.log(failures ? `\n${failures} failing` : '\nall passing')
     process.exit(failures ? 1 : 0)

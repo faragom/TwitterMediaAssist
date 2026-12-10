@@ -114,6 +114,9 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   maps any node to the outermost tweet, and `addBack('article')` makes the inserted
   tweet itself get analysed. Before, only its nested quote was, and the main button
   waited for the sweep.
+  Logged in, X doesn't always nest the quote in an `<article>`, so the main fix is
+  that **on a tweet's own page the URL's id wins** if the tweet links to it. A
+  `console.warn` now names the tweet id whenever no media is found.
 
 ## Fragile parts / gotchas
 
@@ -124,8 +127,10 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   this markup every so often, and when it does the button breaks first.
   Logged-out pages are server-rendered, so interception sees nothing there and only
   the syndication fallback works.
-- **Quoted tweets are nested `<article>`s** inside the quoting tweet. Always work on the
-  outermost article (`outerArticle()`) and ignore links inside nested ones.
+- **Quoted tweets**: logged out they're nested `<article>`s inside the quoting tweet;
+  logged in, not necessarily. Always work on the outermost article (`outerArticle()`).
+  On a tweet page, prefer the URL's id. Logged-out markup is NOT proof of the logged-in
+  markup: ask the user for page-console output when a fix doesn't work for them.
 - **Do not change the extension id** `twitter-media-assist-fork@faragouji`. Changing
   it breaks AMO signing continuity and makes installed copies a different add-on.
 - `extractGraphQlMedia()` / `archiveTweetDetailJson()` use a **hardcoded GraphQL query
