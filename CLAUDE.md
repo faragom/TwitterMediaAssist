@@ -17,7 +17,7 @@ button to videos/images/GIFs on twitter.com / x.com).
   `faragom`, and `gh` commands should be scoped with `GH_TOKEN=$(gh auth token -u faragom)`.
 - Upstream (git remote `upstream`): https://github.com/Flkalas/TwitterMediaAssist (MIT).
 - Extension source is in [`src/`](src/); `src/manifest.json` (MV2) is the manifest root.
-- Current version: **3.3.6** (git tag `v3.3.6`, published as a GitHub release with
+- Current version: **3.3.7** (git tag `v3.3.7`, published as a GitHub release with
   the signed `.xpi` attached).
 
 ## Working conventions (for this repo)
