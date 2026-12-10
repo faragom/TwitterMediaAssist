@@ -107,6 +107,13 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   MutationObserver also schedules a throttled sweep (`scheduleRescan()`, 150 ms) that
   restores missing buttons on tweets with media. Added `test/` (jsdom DOM regression
   tests: `cd test && npm install && npm test`).
+- **#15** Fix: download did nothing on a tweet that **quotes** another tweet (seen with
+  a GIF). The quoted tweet is a **nested `<article>`**, and on a tweet's own page its
+  links come before the main tweet's timestamp link, so `extractMainTweetId()` took
+  the quoted tweet's id. It now ignores links inside nested articles. `outerArticle()`
+  maps any node to the outermost tweet, and `addBack('article')` makes the inserted
+  tweet itself get analysed. Before, only its nested quote was, and the main button
+  waited for the sweep.
 
 ## Fragile parts / gotchas
 
@@ -117,6 +124,8 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   this markup every so often, and when it does the button breaks first.
   Logged-out pages are server-rendered, so interception sees nothing there and only
   the syndication fallback works.
+- **Quoted tweets are nested `<article>`s** inside the quoting tweet. Always work on the
+  outermost article (`outerArticle()`) and ignore links inside nested ones.
 - **Do not change the extension id** `twitter-media-assist-fork@faragouji`. Changing
   it breaks AMO signing continuity and makes installed copies a different add-on.
 - `extractGraphQlMedia()` / `archiveTweetDetailJson()` use a **hardcoded GraphQL query

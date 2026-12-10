@@ -39,6 +39,9 @@ function scheduleRescan() {
     rescanTimer = setTimeout(() => {
         rescanTimer = null
         for (const article of document.querySelectorAll('article')) {
+            if (article.parentElement && article.parentElement.closest('article')) {
+                continue //quoted tweet: handled through its outer article
+            }
             if (!article.querySelector('div[role="group"] .tva-download-icon') && article.querySelector(MEDIA_HINT)) {
                 analysisDom(article)
             }
@@ -76,8 +79,21 @@ function initialize() {
     $(".tva_ext_container").css("z-index", getMaximumZindex() + 1)
 }
 
+//A quoted tweet is rendered as an <article> NESTED inside the quoting tweet's
+//<article>. The action bar and the permalink belong to the outermost one.
+function outerArticle(el) {
+    let article = $(el).closest('article')
+    while (article.length && article.parent().closest('article').length) {
+        article = article.parent().closest('article')
+    }
+    return article
+}
+
 function injectAdditionalDownloadButtons(insertedElement) {
-    const tweets = $(insertedElement).find('article')
+    //addBack: the inserted node may itself be the tweet. Without it, a tweet
+    //containing a quoted tweet only had the nested (quoted) article analysed,
+    //so its own button waited for the delayed sweep.
+    const tweets = $(insertedElement).find('article').addBack('article')
 
     if (tweets.length) {
         tweets.each((index, element) => {
@@ -176,7 +192,7 @@ function buildEngagementDownloadButton(group, markerClass) {
 }
 
 function removeStatIcon(content) {
-    const tweet = $(content).closest('article')
+    const tweet = outerArticle(content)
     const iconsGroups = tweet.find('div[role="group"]')
 
     //New layout: hide (not remove) the view-count item, so React's own DOM
@@ -200,7 +216,7 @@ function removeStatIcon(content) {
 }
 
 function injectReactDownloadButton(target) {
-    var tweet = $(target).closest('article')
+    var tweet = outerArticle(target)
 
     if (!tweet.length) {
         const modal = $(target).closest(modalCalss)
@@ -432,7 +448,13 @@ function extractMainTweetId(articleElem) {
     var domElem = articleElem instanceof jQuery ? articleElem.get(0) : articleElem;
     if (!domElem) return null;
   
-    var links = domElem.querySelectorAll('a[href*="/status/"]');
+    var allLinks = [...domElem.querySelectorAll('a[href*="/status/"]')];
+    //Skip links that belong to a quoted tweet (a nested <article>). On a tweet's
+    //own page the quoted tweet comes BEFORE the main tweet's timestamp link, so
+    //without this the quoted tweet's id was used and e.g. a GIF in the main
+    //tweet was never found.
+    var ownLinks = allLinks.filter(link => link.closest('article') === domElem);
+    var links = ownLinks.length ? ownLinks : allLinks;
     for (const link of links) {
       if (link.querySelector('time')) {
         const match = link.href.match(/status\/(\d+)/);
@@ -442,8 +464,7 @@ function extractMainTweetId(articleElem) {
 
     //X redesign (Dec 2026): the timestamp is plain text, no <time> element, so
     //the loop above finds nothing and the click silently did nothing. Use the
-    //first plain permalink (/user/status/id, not /photo/1, /analytics...). The
-    //tweet's own header link comes before any quoted tweet in document order.
+    //first plain permalink (/user/status/id, not /photo/1, /analytics...).
     for (const link of links) {
       const match = new URL(link.href, location.origin).pathname.match(/^\/[^/]+\/status\/(\d+)\/?$/);
       if (match) return match[1];
