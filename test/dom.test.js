@@ -32,9 +32,20 @@ const articleInner = (id, quoted) => `<a href="/NASA">NASA</a><a class="x-link" 
     group()
 const article = (id, quoted) => `<article class="flex flex-col gap-1">${articleInner(id, quoted)}</article>`
 
+// Tweet page layout (captured from x.com/KobiSorca/status/2130708735014354951):
+// the quoted tweet is a NESTED <article> that comes before the main tweet's own
+// permalink (the timestamp sits at the bottom), and the media is a GIF <video>.
+const detailWithQuote = (id, quotedId) => `<article class="flex flex-col gap-1">` +
+    `<a href="/KobiSorca">Cobi</a><p>text</p>` +
+    `<video src="https://video.twimg.com/tweet_video/HZHMTTmXwAA1kGK.mp4" ` +
+    `poster="https://pbs.twimg.com/tweet_video_thumb/HZHMTTmXwAA1kGK?format=jpg&name=large"></video>` +
+    `<article><a href="/senhorbrutal/status/${quotedId}"></a><a href="/senhorbrutal/status/${quotedId}">9 dic</a><p>quoted</p></article>` +
+    `<a href="/KobiSorca/status/${id}">17:58 · 9 dic 2026</a><a href="/KobiSorca/status/${id}">171 Views</a>` +
+    group() + `</article>`
+
 // ---- Harness ----
-function load() {
-    const dom = new JSDOM('<!doctype html><body><div id="tl"></div></body>', { url: 'https://x.com/home', runScripts: 'outside-only' })
+function load(url = 'https://x.com/home') {
+    const dom = new JSDOM('<!doctype html><body><div id="tl"></div></body>', { url, runScripts: 'outside-only' })
     const w = dom.window
     const calls = []
     w.browser = {
@@ -55,17 +66,20 @@ function check(name, ok, detail = '') {
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`)
     if (!ok) failures++
 }
-const counts = w => [...w.document.querySelectorAll('article')].map(a => a.querySelectorAll('.tva-download-icon').length)
+// Top-level tweets only: a quoted tweet is a nested <article> without its own action bar.
+const topArticles = w => [...w.document.querySelectorAll('article')].filter(a => !a.parentElement.closest('article'))
+const counts = w => topArticles(w).map(a => a.querySelectorAll('.tva-download-icon').length)
 const allOne = w => counts(w).every(c => c === 1)
 
 async function main() {
     const { w, calls } = load()
     const tl = w.document.getElementById('tl')
-    tl.insertAdjacentHTML('beforeend', article('2127855687975747659', false) + article('111', true))
+    tl.insertAdjacentHTML('beforeend', article('2127855687975747659', false) + article('111', true) +
+        detailWithQuote('2130708735014354951', '2130671682516074767'))
     await wait(50)
 
     // Button shape
-    for (const a of w.document.querySelectorAll('article')) {
+    for (const a of topArticles(w)) {
         const g = a.querySelector('div[role=group]')
         const dl = g.querySelectorAll('.tva-download-icon')
         const b = dl[0] && dl[0].querySelector('button')
@@ -76,8 +90,9 @@ async function main() {
         b.click()
         await wait(20)
     }
-    check('click resolves the main tweet id (incl. quoted tweet)',
-        JSON.stringify(calls.filter(c => c[0] === 'synd').map(c => c[1])) === JSON.stringify(['2127855687975747659', '111']))
+    const ids = calls.filter(c => c[0] === 'synd').map(c => c[1])
+    check('click resolves the main tweet id (timeline quote, tweet page with nested quoted article)',
+        JSON.stringify(ids) === JSON.stringify(['2127855687975747659', '111', '2130708735014354951']), ids.join(','))
 
     w.analysisDom(w.document.querySelector('article'))
     check('no duplicate on re-injection', allOne(w), counts(w).join(','))
@@ -104,6 +119,23 @@ async function main() {
     new w.MutationObserver(m => { mutations += m.length }).observe(w.document.body, { childList: true, subtree: true })
     await wait(800)
     check('settles (no injection loop)', mutations === 0, `${mutations} mutations in 800ms`)
+
+    // Logged-in tweet page: the quote is NOT a nested <article> (plain div) and
+    // its links come before the main tweet's permalink. The page URL names the
+    // focal tweet, so that id must win.
+    {
+        const page = load('https://x.com/KobiSorca/status/2130708735014354951?s=19')
+        const flatQuote = detailWithQuote('2130708735014354951', '2130671682516074767')
+            .replace('<article><a href="/senhorbrutal', '<div role="link"><a href="/senhorbrutal')
+            .replace('<p>quoted</p></article>', '<p>quoted</p></div>')
+        page.w.document.getElementById('tl').insertAdjacentHTML('beforeend', flatQuote)
+        await wait(50)
+        page.w.document.querySelector('.tva-download-icon button').click()
+        await wait(20)
+        const got = page.calls.filter(c => c[0] === 'synd').map(c => c[1])
+        check('tweet page, quote not nested: resolves the focal tweet from the URL',
+            JSON.stringify(got) === JSON.stringify(['2130708735014354951']), got.join(','))
+    }
 
     console.log(failures ? `\n${failures} failing` : '\nall passing')
     process.exit(failures ? 1 : 0)
