@@ -1,0 +1,107 @@
+{
+ "_note": "TweetDetail response from api.x.com/graphql (Dec 2026 schema), captured on x.com/KobiSorca/status/2130708735014354951. Trimmed: bios, avatars, counts and other fields the parser does not read were removed; structure and the fields it reads are unchanged. Media lives in result.media_entities2 (no legacy.extended_entities), the tweet id in result.rest_id. tweet_result_by_rest_id holds a second, partial copy of the same tweet whose media has no video_info.",
+ "data": {
+  "threaded_conversation_with_injections_v2": {
+   "id": "LoggedOutRepliesProduct-Timeline",
+   "instructions": [
+    { "__typename": "TimelineClearCache" },
+    {
+     "__typename": "TimelineAddEntries",
+     "entries": [
+      {
+       "content": {
+        "__typename": "TimelineTimelineItem",
+        "itemContent": {
+         "__typename": "TimelineTweet",
+         "display_type": "Tweet",
+         "tweet_results": {
+          "id": "VHdlZXRSZXN1bHRzOjIxMzA3MDg3MzUwMTQzNTQ5NTE=",
+          "rest_id": "2130708735014354951",
+          "result": {
+           "__isTweetResult": "Tweet",
+           "__typename": "Tweet",
+           "core": {
+            "user_results": {
+             "id": "VXNlclJlc3VsdHM6MzQ4MDk2MDQzNQ==",
+             "result": {
+              "__typename": "User",
+              "core": { "name": "Cobi", "screen_name": "KobiSorca" },
+              "rest_id": "3480960435"
+             }
+            }
+           },
+           "details": { "full_text": "https://t.co/evWqOcWrcc" },
+           "id": "VHdlZXQ6MjEzMDcwODczNTAxNDM1NDk1MQ==",
+           "legacy": {
+            "entities": { "media": [ { "expanded_url": "https://x.com/KobiSorca/status/2130708735014354951/photo/1" } ] },
+            "lang": "zxx",
+            "possibly_sensitive": false,
+            "quoted_status_permalink": { "expanded": "https://twitter.com/senhorbrutal/status/2130671682516074767" }
+           },
+           "media_entities2": [
+            {
+             "__typename": "ApiMediaEntity",
+             "expanded_url": "https://x.com/KobiSorca/status/2130708735014354951/photo/1",
+             "id_str": "2130708730773749760",
+             "media_url_https": "https://pbs.twimg.com/tweet_video_thumb/HZHMTTmXwAA1kGK.jpg",
+             "original_info": { "height": 206, "width": 276 },
+             "type": "animated_gif",
+             "video_info": {
+              "variants": [
+               { "bitrate": 0, "content_type": "video/mp4", "url": "https://video.twimg.com/tweet_video/HZHMTTmXwAA1kGK.mp4" }
+              ]
+             }
+            }
+           ],
+           "quoted_tweet_results": {
+            "__typename": "TweetResults",
+            "rest_id": "2130671682516074767",
+            "result": {
+             "__isTweetResult": "Tweet",
+             "__typename": "Tweet",
+             "core": { "user_results": { "result": { "__typename": "User", "core": { "screen_name": "senhorbrutal" }, "rest_id": "1182379086162878471" } } },
+             "legacy": { "entities": {}, "lang": "pt" },
+             "media_entities2": [],
+             "rest_id": "2130671682516074767"
+            }
+           },
+           "rest_id": "2130708735014354951"
+          }
+         }
+        }
+       },
+       "entry_id": "tweet-2130708735014354951"
+      }
+     ]
+    },
+    { "__typename": "TimelineTerminateTimeline", "direction": "Top" }
+   ]
+  },
+  "tweet_result_by_rest_id": {
+   "rest_id": "2130708735014354951",
+   "result": {
+    "__typename": "Tweet",
+    "core": { "user_results": { "result": { "__typename": "User", "core": { "name": "Cobi", "screen_name": "KobiSorca" }, "rest_id": "3480960435" } } },
+    "legacy": { "possibly_sensitive": false },
+    "media_entities2": [
+     {
+      "media_url_https": "https://pbs.twimg.com/tweet_video_thumb/HZHMTTmXwAA1kGK.jpg",
+      "original_info": { "height": 206, "width": 276 },
+      "type": "animated_gif"
+     }
+    ],
+    "quoted_tweet_results": {
+     "rest_id": "2130671682516074767",
+     "result": {
+      "__typename": "Tweet",
+      "core": { "user_results": { "result": { "__typename": "User", "core": { "screen_name": "senhorbrutal" }, "rest_id": "1182379086162878471" } } },
+      "legacy": {},
+      "media_entities2": [],
+      "rest_id": "2130671682516074767"
+     }
+    },
+    "rest_id": "2130708735014354951"
+   }
+  }
+ }
+}

@@ -90,8 +90,13 @@ async function extractGraphQlMp4Video(id, token, index) {
 }
 
 function getMaximumBitrate(videoSources) {
-    videoSources.sort(sortByBitrate)
-    return videoSources[0]['url']
+    //Copy: the variants array belongs to X's own data (it is the page's
+    //response object when called from inject.js), so never sort it in place.
+    //Prefer MP4 over the HLS playlist, which has no bitrate.
+    const mp4 = videoSources.filter(v => v.content_type === 'video/mp4')
+    const candidates = [...(mp4.length ? mp4 : videoSources)]
+    candidates.sort(sortByBitrate)
+    return candidates[0]['url']
 }
 
 function refineImageSourceParams(src) {
@@ -103,51 +108,111 @@ function refineImageSourceParams(src) {
     return url.toString()
 }
 
-function extractMedias(tweets) {
-    const mediaMap = {};
+//Tweet id of a GraphQL tweet object: rest_id in X's Dec 2026 schema,
+//legacy.id_str in the older one.
+function tweetIdOf(tweet) {
+    return tweet?.rest_id || tweet?.legacy?.id_str || null
+}
 
-    tweets.forEach(tweet => {
-        const mediaArr = tweet?.legacy?.extended_entities?.media;
-        if (!mediaArr) return;
+//Media of a GraphQL tweet object, wherever X put it: media_entities2 (Dec 2026
+//schema), legacy.extended_entities.media (older schema) or a unified card.
+function tweetMediaOf(tweet) {
+    if (tweet?.media_entities2?.length) {
+        return tweet.media_entities2
+    }
+    if (tweet?.legacy?.extended_entities?.media?.length) {
+        return tweet.legacy.extended_entities.media
+    }
+    return unifiedCardMedia(tweet?.card)
+}
 
-        const userResult = tweet.core?.user_results?.result;
-        const screenName = userResult?.core?.screen_name || userResult?.legacy?.screen_name || 'unknown';
-        const tweetId = tweet.legacy.id_str;
+//Finds every tweet with media in a GraphQL response, with the id of the tweet
+//quoting it when it is a quoted tweet. Tweets are recognised by what they
+//contain, not by a fixed depth below the media keys: X moved media from
+//legacy.extended_entities.media to media_entities2 (one level shallower), which
+//silently broke the old depth-based lookup and every interception with it.
+function collectMediaTweets(root) {
+    const found = []
+    const seen = new WeakSet()
 
-        mediaMap[tweetId] = mediaArr.map((media, index) => ({
-            ...media,
-            readableFilename: mediaArr.length === 1 
-                ? `${screenName}-${tweetId}` 
-                : `${screenName}-${tweetId}-${index + 1}`,
-            tweetId,
-            referencedBy: tweet.referencedBy
-        }));
-    });
-    
-    const medias = Object.values(mediaMap).flat().map(media => {
-        let url, type;
-        if (media.type === 'photo') {
-            type = 'image';
-            url = refineImageSourceParams(media.media_url_https);
-        } else if (media.type === 'video') {
-            type = 'video';
-            url = getMaximumBitrate(media.video_info.variants);
-        } else if (media.type === 'animated_gif') {
-            type = 'gif';
-            url = getMaximumBitrate(media.video_info.variants);
-        } else {
-            return null;
+    const walk = (node, quotedBy) => {
+        if (!node || typeof node !== 'object' || seen.has(node)) {
+            return
         }
-        return {
-            type,
-            url,
-            readableFilename: media.readableFilename,
-            tweetId: media.tweetId,
-            referencedBy: media.referencedBy
-        };
-    }).filter(Boolean);
+        seen.add(node)
 
-    return medias;
+        if (Array.isArray(node)) {
+            for (const item of node) walk(item, quotedBy)
+            return
+        }
+
+        const id = tweetIdOf(node)
+        const isTweet = !!id && (node.__typename === 'Tweet' ||
+            Array.isArray(node.media_entities2) || !!node.legacy?.extended_entities)
+        if (isTweet && tweetMediaOf(node).length) {
+            found.push({ tweet: node, referencedBy: quotedBy })
+        }
+
+        for (const [key, value] of Object.entries(node)) {
+            if (isTweet) {
+                const quoted = key === 'quoted_tweet_results' || key === 'quoted_status_result'
+                walk(value, quoted ? id : undefined)
+            } else {
+                walk(value, quotedBy)
+            }
+        }
+    }
+
+    walk(root, undefined)
+    return found
+}
+
+//One tweet media entity -> the download message the background expects, or
+//null when it can't be downloaded (unknown type, or a partial copy of a video
+//without video_info, which X sends alongside the full one).
+function mediaToDownload(media, readableFilename, tweetId, referencedBy) {
+    let type, url
+    if (media?.type === 'photo') {
+        type = 'image'
+        url = media.media_url_https && refineImageSourceParams(media.media_url_https)
+    } else if (media?.type === 'video' || media?.type === 'animated_gif') {
+        type = media.type === 'video' ? 'video' : 'gif'
+        const variants = media.video_info?.variants
+        url = variants?.length ? getMaximumBitrate(variants) : null
+    }
+    if (!type || !url) {
+        return null
+    }
+    return { type, url, readableFilename, tweetId, referencedBy }
+}
+
+//Accepts collectMediaTweets() entries ({ tweet, referencedBy }) or bare tweet
+//objects. When the same tweet appears more than once in a response (X sends a
+//full and a partial copy), the copy yielding the most downloadable media wins.
+function extractMedias(entries) {
+    const byTweet = new Map()
+
+    for (const entry of entries) {
+        const tweet = entry?.tweet || entry
+        const tweetId = tweetIdOf(tweet)
+        if (!tweetId) continue
+
+        const mediaArr = tweetMediaOf(tweet)
+        const userResult = tweet.core?.user_results?.result
+        const screenName = userResult?.core?.screen_name || userResult?.legacy?.screen_name || 'unknown'
+        const referencedBy = entry?.referencedBy ?? tweet.referencedBy
+
+        const medias = mediaArr.map((media, index) => mediaToDownload(media,
+            mediaArr.length === 1 ? `${screenName}-${tweetId}` : `${screenName}-${tweetId}-${index + 1}`,
+            tweetId, referencedBy)).filter(Boolean)
+
+        const previous = byTweet.get(tweetId)
+        if (!previous || medias.length > previous.length) {
+            byTweet.set(tweetId, medias)
+        }
+    }
+
+    return [...byTweet.values()].flat()
 }
 
 //Token expected by cdn.syndication.twimg.com, derived purely from the tweet
@@ -214,20 +279,9 @@ async function extractSyndicationMedia(id) {
     //mediaDetails, so the click found nothing: read it from the card instead.
     const mediaArr = data?.mediaDetails?.length ? data.mediaDetails : unifiedCardMedia(data?.card)
 
-    return mediaArr.map((media, index) => {
-        const readableFilename = mediaArr.length === 1
-            ? `${screenName}-${id}`
-            : `${screenName}-${id}-${index + 1}`
-
-        if (media.type === 'photo') {
-            return { type: 'image', url: refineImageSourceParams(media.media_url_https), readableFilename }
-        } else if (media.type === 'video') {
-            return { type: 'video', url: getMaximumBitrate(media.video_info.variants), readableFilename }
-        } else if (media.type === 'animated_gif') {
-            return { type: 'gif', url: getMaximumBitrate(media.video_info.variants), readableFilename }
-        }
-        return null
-    }).filter(Boolean)
+    return mediaArr.map((media, index) => mediaToDownload(media,
+        mediaArr.length === 1 ? `${screenName}-${id}` : `${screenName}-${id}-${index + 1}`,
+        id, undefined)).filter(Boolean)
 }
 
 async function extractGraphQlMedia(id, token) {

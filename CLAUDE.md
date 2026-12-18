@@ -125,6 +125,19 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   Interception can't see inside the string, so these tweets use the syndication
   fallback. Also: the MutationObserver skips text nodes, which made `hasMedia()` throw.
   Added `test/syndication.test.js` with real responses in `test/fixtures/`.
+- **#17** Fix: **interception had captured nothing since X's Dec 2026 API change**.
+  Downloads had silently relied on the syndication fallback, and they all broke when X
+  started answering **403** on `cdn.syndication.twimg.com` for every tweet (~2026-12-18,
+  even with the embeds' params/headers). X moved media from
+  `legacy.extended_entities.media` to **`result.media_entities2`** (one level shallower)
+  and the id from `legacy.id_str` to **`result.rest_id`**. The old
+  `findAllParents(..., depth = 4)` climbed a fixed number of levels and landed on the
+  wrong object. Replaced by `collectMediaTweets()` in `twitter_video_downloader.js`, which
+  finds tweet objects by content (old and new schema, cards, visibility wrappers,
+  quoted → `referencedBy`). `extractMedias()` keeps the copy with the most downloadable
+  media when X sends a full and a partial copy (no `video_info`). `getMaximumBitrate()`
+  no longer sorts X's arrays in place and prefers MP4. Added `test/graphql.test.js` and a
+  real (trimmed) `TweetDetail` fixture.
 
 ## Fragile parts / gotchas
 
@@ -133,21 +146,32 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   buttons have class `x-engagement-button`, icons are `<svg><use href="#icon-…">`.
   The tweet id comes from the header permalink, since there's no `<time>`. X rewrites
   this markup every so often, and when it does the button breaks first.
-  Logged-out pages are server-rendered, so interception sees nothing there and only
-  the syndication fallback works.
+  Logged-out tweet pages load the tweet client-side via `TweetResultByRestId` +
+  `TweetDetail` on `api.x.com/graphql/`, so interception works there too. You can capture
+  real responses in the browser pane by patching `fetch` and doing an in-app navigation
+  (`history.pushState` + `popstate`).
+- **The syndication endpoint is dead** (403 for every tweet since ~2026-12-18). The code
+  is still there in case it comes back, but **interception is the only working path**.
+  Don't route around the block via third-party mirrors (fxtwitter/vxtwitter): they'd
+  send every downloaded tweet id to an outside server, and the add-on declares no data
+  collection.
 - **Quoted tweets**: logged out they're nested `<article>`s inside the quoting tweet;
   logged in, not necessarily. Always work on the outermost article (`outerArticle()`).
   On a tweet page, prefer the URL's id. Logged-out markup is NOT proof of the logged-in
   markup: ask the user for page-console output when a fix doesn't work for them.
 - **Do not change the extension id** `twitter-media-assist-fork@faragouji`. Changing
   it breaks AMO signing continuity and makes installed copies a different add-on.
+- **Other extensions may also patch `fetch`**: the user's own x-thread-pdf does
+  (`patchedFetch`). It wraps ours, and the chain works. If `window.fetch.toString()` in
+  the page console doesn't show ours, that's why.
 - `extractGraphQlMedia()` / `archiveTweetDetailJson()` use a **hardcoded GraphQL query
   id and bearer**. Twitter rotates the query id, so this path can silently fail; it is
   only the *secondary* fallback. Interception + the syndication fallback are the
   reliable paths.
 - **Where media can live** in a tweet: `mediaDetails` (syndication) /
-  `legacy.extended_entities.media` (GraphQL), **or** a unified card's JSON string
-  (`unifiedCardMedia()`). When a tweet with visible media downloads nothing, fetch its
+  `media_entities2` (GraphQL, Dec 2026) / `legacy.extended_entities.media` (older
+  GraphQL), **or** a unified card's JSON string (`unifiedCardMedia()`). See
+  `tweetMediaOf()`. When a tweet with visible media downloads nothing, fetch its
   syndication JSON (`curl` with the `syndicationToken()`) and look at where the media
   actually is before guessing.
 - `syndicationToken()` derives the syndication token from the tweet id with the same
