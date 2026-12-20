@@ -264,6 +264,120 @@ function unifiedCardMedia(card) {
     return (ordered.length ? ordered : Object.keys(entities)).map(id => entities[id])
 }
 
+//Logged in, X's web app (Dec 2026, TanStack Start) server-renders the tweet
+//page: the tweet arrives inside the HTML, as GraphQL-shaped JSON held in
+//JavaScript string literals of inline <script data-tsr-stream-part> tags, and
+//no TweetDetail request is ever made, so there is nothing to intercept. The
+//scripts are removed after hydration, so the page has to be fetched again.
+
+const EMBEDDED_MEDIA_KEYS = ['media_entities2', 'extended_entities']
+
+//Undoes JavaScript string-literal escapes (\", \\, \n, \uXXXX, \u{X}, \xXX).
+function decodeJsString(body) {
+    return body.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|\r\n|[\s\S])/g, (match, esc) => {
+        if (esc[0] === 'u' && esc.length > 1) {
+            return esc[1] === '{'
+                ? String.fromCodePoint(parseInt(esc.slice(2, -1), 16))
+                : String.fromCharCode(parseInt(esc.slice(1), 16))
+        }
+        if (esc[0] === 'x' && esc.length === 3) {
+            return String.fromCharCode(parseInt(esc.slice(1), 16))
+        }
+        const simple = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0', '\n': '', '\r': '', '\r\n': '' }
+        return esc in simple ? simple[esc] : esc
+    })
+}
+
+//Bodies (still escaped) of the quoted string literals in a piece of JavaScript.
+function jsStringLiterals(code) {
+    const literals = []
+    for (let i = 0; i < code.length; i++) {
+        const quote = code[i]
+        if (quote !== '"' && quote !== "'" && quote !== '`') continue
+        let j = i + 1
+        while (j < code.length && code[j] !== quote) {
+            j += code[j] === '\\' ? 2 : 1
+        }
+        literals.push(code.slice(i + 1, j))
+        i = j
+    }
+    return literals
+}
+
+//Top-level balanced {...} blocks of a text that parse as JSON.
+function balancedJsonObjects(text) {
+    const found = []
+    let depth = 0, start = -1, inString = false
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i]
+        if (inString) {
+            if (c === '\\') i++
+            else if (c === '"') inString = false
+        } else if (c === '"') {
+            inString = depth > 0
+        } else if (c === '{') {
+            if (depth++ === 0) start = i
+        } else if (c === '}' && depth > 0 && --depth === 0) {
+            try {
+                found.push(JSON.parse(text.slice(start, i + 1)))
+            } catch (e) {
+                //not JSON (e.g. a JavaScript block): ignore
+            }
+        }
+    }
+    return found
+}
+
+//Every JSON value carrying tweet media found in a page's inline scripts.
+function extractEmbeddedJson(html, depth = 0) {
+    const results = []
+    const mentionsMedia = text => EMBEDDED_MEDIA_KEYS.some(key => text.includes(key))
+    const scripts = depth === 0
+        ? [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1])
+        : [html]
+
+    for (const script of scripts) {
+        if (!mentionsMedia(script)) continue
+        for (const literal of jsStringLiterals(script)) {
+            if (!mentionsMedia(literal)) continue
+            const text = decodeJsString(literal)
+            try {
+                results.push(JSON.parse(text))
+                continue
+            } catch (e) {
+                //a fragment, or JavaScript wrapping more literals
+            }
+            const objects = balancedJsonObjects(text).filter(o => mentionsMedia(JSON.stringify(o)))
+            if (objects.length) {
+                results.push(...objects)
+            } else if (depth < 3) {
+                results.push(...extractEmbeddedJson(text, depth + 1))
+            }
+        }
+    }
+    return results
+}
+
+//Media of tweet `id` (or of the tweet it quotes) in a server-rendered page.
+function extractEmbeddedMedia(html, id) {
+    const entries = extractEmbeddedJson(html).flatMap(json => collectMediaTweets(json))
+    return extractMedias(entries).filter(media => media.tweetId === id || media.referencedBy === id)
+}
+
+//Fetches the tweet's own page with the user's session and reads the media from
+//the server-rendered data. Uses the page's fetch (content.fetch in a Firefox
+//content script) so the request carries the user's x.com cookies.
+async function extractPageMedia(id) {
+    const pageFetch = (typeof content !== 'undefined' && content && typeof content.fetch === 'function')
+        ? content.fetch.bind(content)
+        : fetch
+    const response = await pageFetch(`${location.origin}/i/status/${id}`, { credentials: 'include' })
+    if (!response.ok) {
+        throw { status: response.status, statusText: response.statusText }
+    }
+    return extractEmbeddedMedia(await response.text(), id)
+}
+
 async function extractSyndicationMedia(id) {
     const token = syndicationToken(id)
     const url = `https://cdn.syndication.twimg.com/tweet-result?id=${id}&lang=en&token=${token}`
