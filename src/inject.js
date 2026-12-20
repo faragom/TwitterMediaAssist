@@ -63,6 +63,8 @@
     //for XHR requests (such as /i/api/1.1/jot/client_event.json )
     function tryInterceptRawResponse(url, text) {
         if (!isMediaApiUrl(url)) return;
+        //logged in, X also sends analytics over /graphql/ and gets empty bodies
+        if (typeof text !== 'string' || text.trim() === '') return;
 
         //everything else is essentially the same as before
         try {
