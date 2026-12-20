@@ -17,7 +17,7 @@ button to videos/images/GIFs on twitter.com / x.com).
   `faragom`, and `gh` commands should be scoped with `GH_TOKEN=$(gh auth token -u faragom)`.
 - Upstream (git remote `upstream`): https://github.com/Flkalas/TwitterMediaAssist (MIT).
 - Extension source is in [`src/`](src/); `src/manifest.json` (MV2) is the manifest root.
-- Current version: **3.3.7** (git tag `v3.3.7`, published as a GitHub release with
+- Current version: **3.3.8** (git tag `v3.3.8`, published as a GitHub release with
   the signed `.xpi` attached).
 
 ## Working conventions (for this repo)
@@ -138,6 +138,14 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   media when X sends a full and a partial copy (no `video_info`). `getMaximumBitrate()`
   no longer sorts X's arrays in place and prefers MP4. Added `test/graphql.test.js` and a
   real (trimmed) `TweetDetail` fixture.
+  Second half of #17: **logged in, X server-renders the tweet page** (TanStack Start) and
+  never requests `TweetDetail`. The tweet comes in the HTML as GraphQL-shaped JSON held in
+  JS string literals of inline `<script data-tsr-stream-part>` tags, which X deletes after
+  hydration. The interceptor also installs late (~3 s; external `<script src>` is async).
+  New **primary fallback `extractPageMedia()`**: fetch `/i/status/<id>` with
+  `content.fetch` (carries the user's cookies), decode the literals that mention media
+  (`extractEmbeddedJson()`), and parse them with the same `collectMediaTweets()`. Added
+  `test/page.test.js`. Released as 3.3.8.
 
 ## Fragile parts / gotchas
 
@@ -146,12 +154,16 @@ Key files: `src/content.js`, `src/inject.js`, `src/twitter_video_downloader.js`
   buttons have class `x-engagement-button`, icons are `<svg><use href="#icon-…">`.
   The tweet id comes from the header permalink, since there's no `<time>`. X rewrites
   this markup every so often, and when it does the button breaks first.
-  Logged-out tweet pages load the tweet client-side via `TweetResultByRestId` +
-  `TweetDetail` on `api.x.com/graphql/`, so interception works there too. You can capture
+  **Logged in**, tweet pages are server-rendered: the data is only in the page HTML, and
+  the page fallback (`extractPageMedia()`) is what makes downloads work. Logged out, X
+  loads the tweet client-side via `TweetResultByRestId` + `TweetDetail` on
+  `api.x.com/graphql/`, so interception works there. To see the logged-in HTML, ask the
+  user to run `fetch(location.href)` in the page console. Logged out, you can't see it. You can capture
   real responses in the browser pane by patching `fetch` and doing an in-app navigation
   (`history.pushState` + `popstate`).
 - **The syndication endpoint is dead** (403 for every tweet since ~2026-12-18). The code
-  is still there in case it comes back, but **interception is the only working path**.
+  is still there in case it comes back. The working paths are interception and the page
+  fallback. Click order: sessionStorage, then page, then syndication, then stale GraphQL.
   Don't route around the block via third-party mirrors (fxtwitter/vxtwitter): they'd
   send every downloaded tweet id to an outside server, and the add-on declares no data
   collection.
@@ -213,8 +225,10 @@ See `README.md` for the fuller write-up.
 
 `.gitignore` excludes build/signing artifacts. These are **not** in the repo:
 
-- `dist/` — built packages and the AMO-signed `.xpi` files (3.3.2, 3.3.4, 3.3.5). The
-  3.3.5 signed `.xpi` is also attached to the GitHub release; older ones are local only.
+- `dist/` — built packages and the AMO-signed `.xpi` files. Each signed `.xpi` from
+  3.3.5 on is also attached to its GitHub release; older ones are local only.
+  `dist/graphql-test/` is an unpacked debug build (with `[TMA debug]` logs) used for the
+  #17 diagnosis. It's disposable.
 - `src/.amo-upload-uuid` — local state created by `web-ext sign`; remembers the AMO
   upload UUID for this add-on. Keep it for signing continuity. (Regenerated on next
   sign if lost, but keeping it avoids surprises.)
