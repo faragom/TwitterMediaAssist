@@ -52,6 +52,7 @@ function load(url = 'https://x.com/home') {
         runtime: { onMessage: { addListener() { } }, sendMessage: m => calls.push(['send', m.readableFilename]) },
         storage: { sync: { get: async () => ({ hideViewCount: true }) } }
     }
+    w.extractPageMedia = async id => { calls.push(['page', id]); return [] }
     w.extractSyndicationMedia = async id => { calls.push(['synd', id]); return [{ type: 'video', url: 'u', readableFilename: 'NASA-' + id }] }
     w.extractGraphQlMedia = async () => []
     w.getCookie = () => ''

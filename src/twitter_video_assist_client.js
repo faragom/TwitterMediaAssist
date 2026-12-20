@@ -345,10 +345,20 @@ async function downloadMediaObject(event) {
 
     let medias = [];
 
-    //Primary fallback: the public syndication endpoint. It needs no login and no
+    //Primary fallback: the tweet's own page. Logged in, X server-renders the
+    //tweet into the HTML and never requests it over GraphQL, so interception
+    //sees nothing; the page carries the same GraphQL-shaped data.
+    try {
+        medias = await extractPageMedia(mainTweetId);
+    } catch (e) {
+        console.warn('[Twitter Media Assist] page fallback failed', e);
+    }
+
+    //Next: the public syndication endpoint (answering 403 for every tweet
+    //since Dec 2026; kept in case it comes back). It needs no login and no
     //internal GraphQL query id (which Twitter rotates and would otherwise go
     //stale), so it is the reliable path for public tweets in the timeline.
-    try {
+    if (!medias.length) try {
         medias = await extractSyndicationMedia(mainTweetId);
     } catch (e) {
         console.warn('[Twitter Media Assist] syndication fallback failed', e);

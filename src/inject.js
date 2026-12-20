@@ -63,15 +63,19 @@
     //for XHR requests (such as /i/api/1.1/jot/client_event.json )
     function tryInterceptRawResponse(url, text) {
         if (!isMediaApiUrl(url)) return;
+        //logged in, X also sends analytics over /graphql/ and gets empty bodies
+        if (typeof text !== 'string' || text.trim() === '') return;
 
         //everything else is essentially the same as before
         try {
             const jsonResponse = JSON.parse(text);
 
-            const parents = findAllParents(jsonResponse, ['media_url_https', 'video_info']);
+            //collectMediaTweets/extractMedias live in twitter_video_downloader.js,
+            //injected into the page before this script.
+            const tweets = collectMediaTweets(jsonResponse);
 
-            if (parents.length > 0) {
-                const medias = extractMedias(parents);
+            if (tweets.length > 0) {
+                const medias = extractMedias(tweets);
                 const existing = JSON.parse(sessionStorage.getItem('rectifying@gmail.com') || '[]');
 
                 const updated = deduplicateMedia(existing, medias)
@@ -97,50 +101,6 @@
         });
 
         return existing.concat(unique);
-    }
-
-
-    function findAllParents(obj, targetKeys, depth = 4) {
-        const results = [];
-        const seen = new WeakSet();
-
-        function _traverse(currentObj, path = []) {
-            if (!currentObj || seen.has(currentObj)) return;
-            seen.add(currentObj);
-
-            const entries = Array.isArray(currentObj)
-                ? currentObj.entries()
-                : Object.entries(currentObj);
-
-            for (const [key, value] of entries) {
-                if (targetKeys.includes(key)) {
-                    const ancestor = path[path.length - depth];
-
-                    if (path.length >= depth + 3) {
-                        const resultParent = path[path.length - depth - 3];
-                        const quotedStatusParent = path[path.length - depth - 2];
-
-                        if (quotedStatusParent?.quoted_status_result && resultParent?.result) {
-                            const legacyIdStr = resultParent.result.legacy?.id_str;
-                            if (legacyIdStr && ancestor) {
-                                ancestor.referencedBy = legacyIdStr;
-                            }
-                        }
-                    }
-
-                    if (ancestor) {
-                        results.push(ancestor);
-                    }
-                }
-
-                if (value && typeof value === 'object') {
-                    _traverse(value, [...path, currentObj]);
-                }
-            }
-        }
-
-        _traverse(obj);
-        return [...new Set(results)];
     }
 })();
 
